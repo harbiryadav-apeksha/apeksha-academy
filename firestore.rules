@@ -1,0 +1,61 @@
+rules_version = '2';
+
+// Apeksha Academy - Firestore security rules
+// Deploy: Firebase Console > Firestore Database > Rules > paste this file > Publish
+//   (or `firebase deploy --only firestore:rules` with the Firebase CLI)
+//
+// IMPORTANT: replace the email below with the real teacher/admin login email(s).
+// Only these accounts can change the website or read parents' enquiries.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email in ['admin@apekshaacademy.com'];
+    }
+
+    function isShortString(field, maxLen) {
+      return field is string && field.size() <= maxLen;
+    }
+
+    // Public website content: anyone can read, only the admin can change
+    match /settings/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    match /banners/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    match /courses/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    match /faculty/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Admission enquiries: parents can only create; only the admin can read, update or delete
+    match /leads/{leadId} {
+      allow create: if request.resource.data.keys().hasOnly(
+                         ['parentName', 'childName', 'phone', 'grade', 'message', 'date', 'status', 'createdAt'])
+                    && isShortString(request.resource.data.parentName, 80)
+                    && request.resource.data.parentName.size() >= 2
+                    && isShortString(request.resource.data.childName, 80)
+                    && isShortString(request.resource.data.phone, 20)
+                    && request.resource.data.phone.size() >= 10
+                    && isShortString(request.resource.data.grade, 120)
+                    && isShortString(request.resource.data.message, 500)
+                    && isShortString(request.resource.data.date, 10)
+                    && isShortString(request.resource.data.createdAt, 30)
+                    && request.resource.data.status == 'New';
+
+      allow read, delete: if isAdmin();
+
+      allow update: if isAdmin()
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+                    && request.resource.data.status in ['New', 'Contacted', 'Visited', 'Enrolled', 'Not Interested'];
+    }
+  }
+}
